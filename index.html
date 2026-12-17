@@ -12,9 +12,17 @@ small,p,details{color:#586c81;font-size:13px}label{font-weight:600;flex:1;min-wi
 #strip{height:9px;display:flex;border-radius:6px;overflow:hidden;background:#edf1f4;margin:20px 0 10px}#legend{justify-content:space-between;flex-wrap:wrap;font-size:13px}i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
 #msg{padding:12px;background:#eff6f7;border-radius:9px;margin-top:18px}#msg.bad{background:#fff1dd;color:#904600}
 #paper{width:100%;height:auto;display:block;background:white}#go{width:100%;background:#086f69;color:white;border:0;padding:13px;margin:20px 0 10px}#go:disabled{background:#a7b8bf;cursor:default}aside p{text-align:center}details{margin-top:22px;line-height:2}a{color:#086f69}
-@media(max-width:1030px){.grid{grid-template-columns:100%}aside{max-width:430px;width:100%}}@media(max-width:630px){main{padding:16px 10px}section,aside{padding:14px}.flex{flex-wrap:wrap}label{flex-basis:40%}header span{font-size:12px}h1{font-size:23px}}
+@media screen and (max-width:1030px){.grid{grid-template-columns:100%}aside{max-width:430px;width:100%}}@media screen and (max-width:630px){main{padding:16px 10px}section,aside{padding:14px}.flex{flex-wrap:wrap}label{flex-basis:40%}header span{font-size:12px}h1{font-size:23px}}
 @page{margin:12mm}
-@media print{body,main,.grid,aside{display:block;background:white;padding:0;margin:0;border:0;box-shadow:none}header,section,details,aside>*:not(#paper),body.invalid main{display:none!important}#paper{width:80mm;height:50mm;break-inside:avoid}body.invalid:after{content:"入力内容と反応液量を確認してください。"}}
+#sheet{display:none}
+#pdf{width:100%;margin-bottom:12px;color:#086f69}
+#pdf:disabled{color:#83949c;cursor:default}
+@media print{
+ html,body{padding:0!important;margin:0!important;background:white!important;height:auto;width:auto}
+ main{display:none!important}
+ body:not(.invalid) #sheet{display:block!important;width:80mm!important;height:50mm!important;max-width:none!important;page-break-inside:avoid;break-inside:avoid}
+ body.invalid:after{content:"入力内容と反応液量を確認してください。"}
+}
 </style>
 <body class="invalid"><main>
 <header><svg width="42" height="42" viewBox="0 0 42 42"><rect width="42" height="42" rx="12" fill="#153450"/><g fill="none" stroke-width="6" stroke-linecap="round"><path d="M10 23A11 11 0 0 1 25 11" stroke="#56e0bd"/><path d="M31 17A11 11 0 0 1 17 31" stroke="#baa4ff"/></g></svg><h1>LR Mix</h1><span>MultiSite Gateway LR Calculator</span></header>
@@ -31,11 +39,11 @@ small,p,details{color:#586c81;font-size:13px}label{font-weight:600;flex:1;min-wi
 </section>
 <aside><h2>印刷プレビュー <small style="margin-left:auto">80 × 50 mm</small></h2>
 <svg id="paper" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500"></svg>
-<button id="go" disabled>印刷 / PDF 保存</button><p>倍率 100%・ヘッダーとフッターはオフ<br>外枠に沿って切り取ってください。</p></aside></div>
+<button id="go" disabled>印刷</button><button id="pdf" disabled>A4 PDF を直接保存</button><p>倍率 100%・ヘッダーとフッターはオフ<br>印刷が崩れる場合は PDF を保存し、<br>「実際のサイズ」で印刷してください。</p></aside></div>
 <details><summary>計算方法・出典</summary>10 µL 反応あたり各 Entry 10 fmol、DEST 20 fmol、LR Clonase II Plus 2 µL。1× TE（pH 8.0）で酵素添加前の液量を 8 µL に調整します。総量は酵素を含み、反応後の Proteinase K は含みません。10 µL 以外は同じ濃度になるよう比例換算した参考値です。<br>
 質量 (ng) = fmol × bp × 660 ÷ 10⁶。添加量 (µL) = 質量 ÷ 濃度。丸め前の値から残量を計算します。<br>
 <a href="https://tools.thermofisher.com/content/sfs/manuals/multisitegatewaypro_man.pdf" target="_blank" rel="noopener">Thermo Fisher Scientific · MultiSite Gateway Pro User Guide, pp. 46, 51–57</a>　入力データはブラウザ内でのみ処理します。</details>
-</main><script>
+</main><canvas id="sheet" width="2000" height="1250" aria-hidden="true"></canvas><script>
 const $=id=>document.getElementById(id), day=$('day'),paper=$('paper');
 day.value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
 const rows=['Entry 1','Entry 2','Entry 3','Entry 4','DEST'].map((role,i)=>{
@@ -53,15 +61,22 @@ function calc(bp,c,f){
  return {ng,v:ng/c}
 }
 function fmt(x){return !Number.isFinite(x)?'—':x!==0&&(Math.abs(x)<0.001||Math.abs(x)>=1e6)?x.toExponential(2):String(+x.toFixed(3))}
+const sheet=$('sheet'), ctx=sheet.getContext('2d');
 function draw(data,total,te,enzyme){
+ ctx.setTransform(2.5,0,0,2.5,0,0);
+ ctx.fillStyle='white';ctx.fillRect(0,0,800,500);
+ ctx.lineWidth=2;ctx.strokeStyle='#273a4c';ctx.strokeRect(1,1,798,498);
+ ctx.fillStyle='#000';ctx.strokeStyle='#627687';
  paper.innerHTML='<rect x="1" y="1" width="798" height="498" stroke="#273a4c" fill="white" stroke-width="2"/>';
  function txt(x,y,s,w,b=false,left=false,size=25){
+ ctx.font=(b?'700 ':'400 ')+size+'px Arial, "Hiragino Sans", "Noto Sans CJK JP", sans-serif';
+ ctx.textAlign=left?'left':'right';ctx.fillText(String(s),x,y,w);
  const el=document.createElementNS(paper.namespaceURI,'text');
  for(const [k,v] of Object.entries({x,y,'font-size':size,'font-family':'Arial,sans-serif','font-weight':b?700:400,'text-anchor':left?'start':'end'}))el.setAttribute(k,v);
  el.textContent=s;paper.append(el);
  if(el.getComputedTextLength()>w){el.setAttribute('textLength',w);el.setAttribute('lengthAdjust','spacingAndGlyphs')}
  }
- function line(y){const l=document.createElementNS(paper.namespaceURI,'path');l.setAttribute('d','M20 '+y+'H780');l.setAttribute('stroke','#627687');l.setAttribute('stroke-width',2);paper.append(l)}
+ function line(y){ctx.beginPath();ctx.moveTo(20,y);ctx.lineTo(780,y);ctx.stroke();const l=document.createElementNS(paper.namespaceURI,'path');l.setAttribute('d','M20 '+y+'H780');l.setAttribute('stroke','#627687');l.setAttribute('stroke-width',2);paper.append(l)}
  txt(22,42,'MultiSite Gateway LR',500,true,true,32);txt(778,42,day.value,245,true);line(58);
  function row(y,values,b=false){values.forEach((v,j)=>txt([22,345,460,556,663,778][j],y,v,[236,79,107,88,99,107][j],b||j===5,j===0,23))}
  row(89,['DNA','bp','ng/µL','fmol','ng','µL'],true);line(102);
@@ -83,7 +98,7 @@ function update(){
  $('scale').textContent=total?(total===10?'標準条件':'10 µL から比例換算')+'　各 Entry '+fmt(total)+' fmol　/　DEST '+fmt(2*total)+' fmol':'';
  $('msg').textContent=error||(data.some(d=>d.v<0.2)?'0.2 µL 未満の添加量があります。分注精度を確認してください。':'計算完了。印刷できます。');
  $('msg').className=error||data.some(d=>d.v<0.2)?'bad':'';
- $('go').disabled=!!error;document.body.classList.toggle('invalid',!!error);
+ $('pdf').disabled=$('go').disabled=!!error;document.body.classList.toggle('invalid',!!error);
  $('strip').replaceChildren();$('legend').replaceChildren();
  [['DNA',dna,'#11887b'],['TE',te,'#99bada'],['LR II Plus',enzyme,'#876bc0']].forEach(([s,v,color])=>{
  const bar=document.createElement('div');bar.style.background=color;bar.style.width=(Number.isFinite(te)?v/total*100:0)+'%';$('strip').append(bar);
@@ -97,5 +112,39 @@ function populate(example){
  update()
 }
 $('demo').onclick=()=>populate(true);$('clear').onclick=()=>populate(false);
-$('go').onclick=()=>window.print();document.addEventListener('input',update);$('count').onchange=update;update()
+// Embed the already-rendered card at a physical size independent of print CSS.
+function cardPDF(){
+ const jpeg=Uint8Array.from(atob(sheet.toDataURL('image/jpeg',0.98).split(',')[1]),c=>c.charCodeAt(0));
+ const chunks=[],offset=[0],encoder=new TextEncoder();
+ let bytes=0;
+ function add(s){const a=typeof s==='string'?encoder.encode(s):s;chunks.push(a);bytes+=a.length}
+ function obj(n,s,stream){
+  offset[n]=bytes;add(n+' 0 obj\n<< '+s);
+  if(stream){add(' /Length '+stream.length+' >>\nstream\n');add(stream);add('\nendstream')}
+  else add(' >>');
+  add('\nendobj\n')
+ }
+ const pt=mm=>(mm*72/25.4).toFixed(5);
+ add('%PDF-1.4\n');
+ obj(1,'/Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >>');
+ obj(2,'/Type /Pages /Kids [3 0 R] /Count 1');
+ obj(3,'/Type /Page /Parent 2 0 R /MediaBox [0 0 '+pt(210)+' '+pt(297)+'] /Resources << /XObject << /Card 4 0 R >> >> /Contents 5 0 R');
+ obj(4,'/Type /XObject /Subtype /Image /Width '+sheet.width+' /Height '+sheet.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode',jpeg);
+ obj(5,'',encoder.encode('q '+pt(80)+' 0 0 '+pt(50)+' '+pt(12)+' '+pt(235)+' cm /Card Do Q'));
+ const start=bytes;
+ add('xref\n0 6\n0000000000 65535 f \n');
+ for(const n of offset.slice(1))add(String(n).padStart(10,'0')+' 00000 n \n');
+ add('trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF\n');
+ return new Blob(chunks,{type:'application/pdf'})
+}
+$('pdf').onclick=()=>{
+ update();if($('pdf').disabled)return;
+ const a=document.createElement('a'),url=URL.createObjectURL(cardPDF());
+ a.href=url;a.download='LRMix-'+day.value+'.pdf';a.target='_blank';a.rel='noopener';
+ document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),120000)
+};
+$('go').onclick=()=>{update();if(!$('go').disabled)window.print()};
+window.addEventListener('beforeprint',update);
+document.addEventListener('change',update);
+document.addEventListener('input',update);$('count').onchange=update;update()
 </script></body></html>
